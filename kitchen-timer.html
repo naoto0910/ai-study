@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>キッチンタイマー</title>
+<meta name="claude:search" content="スマホのブラウザで使えるシンプルなキッチンタイマー。分と秒を＋−ボタンやプリセットで設定し、スタート・一時停止・リセットができる。時間になると画面全体が点滅し、音とバイブで知らせる。トマト色の大きな数字表示のカウントダウンタイマー。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* ===== 色の設定（ライト／ダーク両対応） ===== */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#e8432f,#2a0f0b);      /* 背景：トマト色 */
+  --card:light-dark(#fff8f0,#3d1712);    /* タイマー本体 */
+  --ink:light-dark(#2b1a14,#fff1e6);     /* 文字の色 */
+  --sub:light-dark(#8a5a48,#d9a593);     /* 薄い文字 */
+  --accent:light-dark(#2f7d4f,#6fd39a);  /* スタートボタン（ヘタの緑） */
+  --btn:light-dark(#f3e2d3,#57241c);     /* 普通のボタン */
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{
+  margin:0;min-height:100vh;min-height:100dvh;
+  background:var(--bg);color:var(--ink);
+  font:16px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:16px;overflow-x:clip;
+}
+h1{margin:0 0 14px;font-size:22px;font-weight:800;color:#fff8f0}
+
+/* タイマー本体のカード */
+main{
+  width:100%;max-width:420px;background:var(--card);
+  border-radius:32px;padding:24px 20px;
+  box-shadow:0 12px 0 rgba(0,0,0,.18);
+}
+
+/* 残り時間の大きな数字 */
+#display{
+  font-size:clamp(64px,22vw,104px);font-weight:800;line-height:1.05;
+  text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.02em;
+}
+#status{text-align:center;color:var(--sub);margin:4px 0 16px;min-height:1.5em}
+
+/* 進み具合のバー */
+.bar{height:10px;border-radius:5px;background:var(--btn);overflow:hidden;margin-bottom:20px}
+#fill{height:100%;width:0;background:var(--accent);transition:width .25s linear}
+
+/* 分・秒の設定エリア */
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:16px}
+.unit{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px}
+.unit label{grid-column:1/-1;text-align:center;color:var(--sub);font-size:14px}
+.unit input{
+  width:100%;height:48px;text-align:center;font:inherit;font-size:24px;font-weight:800;
+  color:var(--ink);background:var(--btn);border:0;border-radius:12px;
+}
+button{
+  font:inherit;font-weight:800;color:var(--ink);background:var(--btn);
+  border:0;border-radius:14px;min-height:44px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+button:active{transform:translateY(2px)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled,input:disabled{opacity:.4;cursor:default}
+
+/* よく使う時間のボタン */
+.presets{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:20px}
+.presets button{flex:1 1 60px;font-size:15px}
+
+/* スタート・リセット */
+.main-btns{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.main-btns button{min-height:60px;font-size:20px}
+#start{background:var(--accent);color:#fff}
+
+/* ===== 時間になった時の知らせ画面 ===== */
+#alarm{
+  position:fixed;inset:0;display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:24px;
+  background:#ffd23f;color:#2b1a14;text-align:center;padding:24px;
+  animation:flash .6s steps(1) infinite;
+}
+#alarm.show{display:flex}
+#alarm p{margin:0;font-size:clamp(40px,13vw,72px);font-weight:800;line-height:1.1}
+#alarm button{background:#2b1a14;color:#fff;font-size:22px;padding:0 40px;min-height:64px}
+@keyframes flash{50%{background:#fff8f0}}
+@media (prefers-reduced-motion:reduce){#alarm{animation:none}#fill{transition:none}}
+</style>
+</head>
+<body>
+
+<h1>キッチンタイマー</h1>
+
+<main>
+  <div id="display">03:00</div>
+  <div id="status">時間を決めてスタート</div>
+  <div class="bar"><div id="fill"></div></div>
+
+  <div class="set">
+    <div class="unit">
+      <label for="min">分</label>
+      <button id="minDown" aria-label="分を減らす">−</button>
+      <input id="min" type="number" inputmode="numeric" min="0" max="99" value="3">
+      <button id="minUp" aria-label="分を増やす">＋</button>
+    </div>
+    <div class="unit">
+      <label for="sec">秒</label>
+      <button id="secDown" aria-label="秒を減らす">−</button>
+      <input id="sec" type="number" inputmode="numeric" min="0" max="59" value="0">
+      <button id="secUp" aria-label="秒を増やす">＋</button>
+    </div>
+  </div>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="main-btns">
+    <button id="start">スタート</button>
+    <button id="reset">リセット</button>
+  </div>
+</main>
+
+<!-- 時間になったら出てくる画面 -->
+<div id="alarm" role="alert">
+  <p>時間です！</p>
+  <button id="stop">止める</button>
+</div>
+
+<script>
+{
+  // ---------- 画面の部品を取り出す ----------
+  const $ = id => document.getElementById(id);
+  const display = $('display'), status = $('status'), fill = $('fill');
+  const minInput = $('min'), secInput = $('sec');
+  const startBtn = $('start'), resetBtn = $('reset');
+  const alarm = $('alarm');
+
+  // ---------- タイマーの状態 ----------
+  let total = 0;        // 設定した合計秒数
+  let remaining = 0;    // 残りの秒数
+  let endTime = 0;      // 終わる時刻（ミリ秒）
+  let timerId = null;   // 動いているかどうか（null なら止まっている）
+  let audio = null;     // 音を鳴らす仕組み
+  let beepId = null;    // アラーム音の繰り返し
+
+  // 秒数を「03:05」の形にする
+  const format = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+
+  // 入力欄の数字を正しい範囲におさめる
+  function clamp(input, max) {
+    let n = parseInt(input.value, 10);
+    if (isNaN(n) || n < 0) n = 0;
+    if (n > max) n = max;
+    input.value = n;
+    return n;
+  }
+
+  // 入力欄から合計秒数を計算する
+  function readInputs() {
+    return clamp(minInput, 99) * 60 + clamp(secInput, 59);
+  }
+
+  // 画面の表示を更新する
+  function render() {
+    display.textContent = format(remaining);
+    fill.style.width = total ? (100 * (total - remaining) / total) + '%' : '0';
+    const running = timerId !== null;
+    startBtn.textContent = running ? '一時停止' : (remaining > 0 && remaining < total ? '再開' : 'スタート');
+    // 動いている間は設定を変えられないようにする
+    document.querySelectorAll('.set button, .set input, .presets button')
+      .forEach(el => el.disabled = running);
+  }
+
+  // 1秒ごと（実際は0.25秒ごと）に残り時間をチェック
+  function tick() {
+    remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+    render();
+    if (remaining === 0) finish();
+  }
+
+  // スタート／一時停止ボタン
+  function startOrPause() {
+    if (timerId !== null) {           // 動いている → 一時停止
+      clearInterval(timerId);
+      timerId = null;
+      status.textContent = '一時停止中';
+      render();
+      return;
+    }
+    if (remaining === 0 || remaining === total) {   // 最初から始める
+      total = readInputs();
+      remaining = total;
+    }
+    if (remaining === 0) {
+      status.textContent = '時間を1秒以上にしてください';
+      return;
+    }
+    prepareSound();                    // スマホはボタンを押した時に音の準備が必要
+    endTime = Date.now() + remaining * 1000;
+    timerId = setInterval(tick, 250);
+    status.textContent = 'カウント中…';
+    render();
+  }
+
+  // リセットボタン
+  function reset() {
+    clearInterval(timerId);
+    timerId = null;
+    total = readInputs();
+    remaining = total;
+    status.textContent = '時間を決めてスタート';
+    render();
+  }
+
+  // 時間になった！
+  function finish() {
+    clearInterval(timerId);
+    timerId = null;
+    status.textContent = '終了しました';
+    alarm.classList.add('show');
+    if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+    beep();
+    beepId = setInterval(beep, 1000);  // 止めるまで1秒ごとに鳴らす
+    render();
+  }
+
+  // 知らせ画面の「止める」ボタン
+  function stopAlarm() {
+    alarm.classList.remove('show');
+    clearInterval(beepId);
+    if (navigator.vibrate) navigator.vibrate(0);
+    reset();
+  }
+
+  // ---------- 音（ピピピッ） ----------
+  function prepareSound() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume();
+    } catch (e) { audio = null; }    // 音が使えない環境でも画面の知らせは動く
+  }
+  function beep() {
+    if (!audio) return;
+    for (let i = 0; i < 3; i++) {
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      const t = audio.currentTime + i * 0.18;
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.3, t);
+      gain.gain.setValueAtTime(0, t + 0.12);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    }
+  }
+
+  // ---------- ＋−ボタン ----------
+  function step(input, max, d) {
+    let n = clamp(input, max) + d;
+    if (n < 0) n = max;      // 0 より下は最大に戻る
+    if (n > max) n = 0;      // 最大より上は 0 に戻る
+    input.value = n;
+    reset();
+  }
+  $('minUp').onclick = () => step(minInput, 99, 1);
+  $('minDown').onclick = () => step(minInput, 99, -1);
+  $('secUp').onclick = () => step(secInput, 59, 10);   // 秒は10秒ずつ
+  $('secDown').onclick = () => step(secInput, 59, -10);
+  minInput.onchange = reset;
+  secInput.onchange = reset;
+
+  // ---------- よく使う時間のボタン ----------
+  const presets = [1, 3, 5, 10];   // 分
+  $('presets').innerHTML = presets.map(m => `<button data-m="${m}">${m}分</button>`).join('');
+  $('presets').onclick = e => {
+    const m = e.target.dataset.m;
+    if (!m) return;
+    minInput.value = m;
+    secInput.value = 0;
+    reset();
+  };
+
+  startBtn.onclick = startOrPause;
+  resetBtn.onclick = reset;
+  $('stop').onclick = stopAlarm;
+
+  // ---------- 最初の表示 ----------
+  // （ページが更新されても、前に設定した分・秒を思い出す）
+  function start(saved) {
+    if (saved.min != null) minInput.value = saved.min;
+    if (saved.sec != null) secInput.value = saved.sec;
+    reset();
+  }
+  window.claude?.hot?.snapshot(() => ({ min: minInput.value, sec: secInput.value }));
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
