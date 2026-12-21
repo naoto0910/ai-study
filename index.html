@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>キッチンタイマー</title>
-<meta name="claude:search" content="スマホのブラウザで使えるシンプルなキッチンタイマー。分と秒を＋−ボタンやプリセットで設定し、スタート・一時停止・リセットができる。時間になると画面全体が点滅し、音とバイブで知らせる。トマト色の大きな数字表示のカウントダウンタイマー。">
+<meta name="claude:search" content="スマホのブラウザで使えるシンプルなキッチンタイマー。分と秒を＋−ボタンやプリセットで設定し、スタート・一時停止・再開・リセットのボタンがある。時間になると画面全体が点滅し、音とバイブで知らせる。トマト色の大きな数字表示のカウントダウンタイマー。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
@@ -71,9 +71,10 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
 .presets button{flex:1 1 60px;font-size:15px}
 
 /* スタート・リセット */
-.main-btns{display:grid;grid-template-columns:2fr 1fr;gap:10px}
-.main-btns button{min-height:60px;font-size:20px}
+.main-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.main-btns button{min-height:60px;font-size:18px}
 #start{background:var(--accent);color:#fff}
+#pause{background:#ffd23f;color:#2b1a14}
 
 /* ===== 時間になった時の知らせ画面 ===== */
 #alarm{
@@ -117,6 +118,7 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
 
   <div class="main-btns">
     <button id="start">スタート</button>
+    <button id="pause">一時停止</button>
     <button id="reset">リセット</button>
   </div>
 </main>
@@ -133,7 +135,7 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
   const $ = id => document.getElementById(id);
   const display = $('display'), status = $('status'), fill = $('fill');
   const minInput = $('min'), secInput = $('sec');
-  const startBtn = $('start'), resetBtn = $('reset');
+  const startBtn = $('start'), pauseBtn = $('pause'), resetBtn = $('reset');
   const alarm = $('alarm');
 
   // ---------- タイマーの状態 ----------
@@ -166,7 +168,9 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
     display.textContent = format(remaining);
     fill.style.width = total ? (100 * (total - remaining) / total) + '%' : '0';
     const running = timerId !== null;
-    startBtn.textContent = running ? '一時停止' : (remaining > 0 && remaining < total ? '再開' : 'スタート');
+    startBtn.textContent = !running && remaining > 0 && remaining < total ? '再開' : 'スタート';
+    startBtn.disabled = running;   // 動いている間はスタートを押せない
+    pauseBtn.disabled = !running;  // 止まっている間は一時停止を押せない
     // 動いている間は設定を変えられないようにする
     document.querySelectorAll('.set button, .set input, .presets button')
       .forEach(el => el.disabled = running);
@@ -179,15 +183,18 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
     if (remaining === 0) finish();
   }
 
-  // スタート／一時停止ボタン
-  function startOrPause() {
-    if (timerId !== null) {           // 動いている → 一時停止
-      clearInterval(timerId);
-      timerId = null;
-      status.textContent = '一時停止中';
-      render();
-      return;
-    }
+  // 一時停止ボタン
+  function pause() {
+    if (timerId === null) return;     // 止まっている時は何もしない
+    clearInterval(timerId);
+    timerId = null;
+    status.textContent = '一時停止中（「再開」で続きから）';
+    render();
+  }
+
+  // スタート（再開）ボタン
+  function startTimer() {
+    if (timerId !== null) return;     // もう動いている時は何もしない
     if (remaining === 0 || remaining === total) {   // 最初から始める
       total = readInputs();
       remaining = total;
@@ -280,7 +287,8 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
     reset();
   };
 
-  startBtn.onclick = startOrPause;
+  startBtn.onclick = startTimer;
+  pauseBtn.onclick = pause;
   resetBtn.onclick = reset;
   $('stop').onclick = stopAlarm;
 
